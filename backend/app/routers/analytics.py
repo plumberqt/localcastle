@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
@@ -29,14 +30,12 @@ def _ensure_utc(dt: Optional[datetime]) -> datetime:
 
 
 def _bucket_for_date(dt: datetime, granularity: str) -> tuple[str, str]:
-    """Return (sort_key, human_label) for daily, weekly, or monthly buckets."""
     if granularity == "monthly":
         return dt.strftime("%Y-%m"), dt.strftime("%b %Y")
     if granularity == "weekly":
         iso_year, iso_week, _ = dt.isocalendar()
         week_start = dt - timedelta(days=dt.weekday())
         return f"{iso_year}-W{iso_week:02d}", f"Wk {week_start.strftime('%m/%d')}"
-    # default daily
     return dt.strftime("%Y-%m-%d"), dt.strftime("%m/%d/%y")
 
 
@@ -61,14 +60,16 @@ def get_creators_analytics(
 
     query = (
         db.query(Reel)
-        .join(Creator, Reel.creator_id == Creator.id)
-        .options(joinedload(Reel.creator), joinedload(Reel.saved_script))
+        .outerjoin(Creator, Reel.creator_id == Creator.id)
+        .options(joinedload(Reel.creator))
     )
+
+    niche_expr = func.coalesce(Creator.niche, Reel.archived_niche)
 
     if creator_id is not None:
         query = query.filter(Reel.creator_id == creator_id)
     if niche and niche.lower() != "all":
-        query = query.filter(Creator.niche == niche)
+        query = query.filter(niche_expr == niche)
     if post_type and post_type.lower() != "all":
         query = query.filter(Reel.post_type == post_type.upper())
     if min_views is not None:
@@ -86,7 +87,6 @@ def get_creators_analytics(
 
     posts = query.all()
 
-    # Apply time window filter in Python using posted_at (fallback created_at)
     filtered_posts: List[Reel] = []
     for p in posts:
         effective_dt = _ensure_utc(p.posted_at or p.created_at)
@@ -94,7 +94,6 @@ def get_creators_analytics(
             continue
         filtered_posts.append(p)
 
-    # Summary KPIs
     total_views = sum(p.views for p in filtered_posts)
     total_likes = sum(p.likes for p in filtered_posts)
     total_comments = sum(p.comments for p in filtered_posts)
@@ -119,7 +118,6 @@ def get_creators_analytics(
         viral_count=viral_count,
     )
 
-    # Time-Series Aggregation
     buckets: Dict[str, dict] = {}
     for p in filtered_posts:
         dt = _ensure_utc(p.posted_at or p.created_at)
@@ -157,13 +155,15 @@ def get_creators_analytics(
         for b in sorted(buckets.values(), key=lambda x: x["sort_key"])
     ]
 
-    # Per-Creator Breakdown
-    creator_groups: Dict[int, List[Reel]] = defaultdict(list)
+    # Per-creator breakdown (active creators + archived usernames if any kept posts)
+    by_username: Dict[str, List[Reel]] = defaultdict(list)
     for p in filtered_posts:
-        creator_groups[p.creator_id].append(p)
+        uname = p.creator.username if p.creator else (p.archived_username or "unknown")
+        by_username[uname].append(p)
 
     creators_breakdown: List[CreatorPerformanceRowOut] = []
-    # Include matching creators even if 0 posts in window when no strict metric filters are set
+    seen_usernames = set()
+
     target_creators = (
         [creators_by_id[creator_id]]
         if creator_id is not None and creator_id in creators_by_id
@@ -172,13 +172,10 @@ def get_creators_analytics(
     for c in target_creators:
         if niche and niche.lower() != "all" and c.niche != niche:
             continue
-        c_posts = creator_groups.get(c.id, [])
+        c_posts = by_username.get(c.username, [])
         if (min_views or min_likes or min_comments or status_lower != "all") and not c_posts:
             continue
-
-        c_views = sum(p.views for p in c_posts)
-        c_likes = sum(p.likes for p in c_posts)
-        c_comments = sum(p.comments for p in c_posts)
+        seen_usernames.add(c.username)
         c_eng = [p.engagement_rate for p in c_posts if p.views > 0]
         creators_breakdown.append(
             CreatorPerformanceRowOut(
@@ -191,18 +188,43 @@ def get_creators_analytics(
                 reels_count=sum(1 for p in c_posts if (p.post_type or "REEL") == "REEL"),
                 static_count=sum(1 for p in c_posts if p.post_type == "POST"),
                 carousel_count=sum(1 for p in c_posts if p.post_type == "CAROUSEL"),
-                views=c_views,
-                likes=c_likes,
-                comments=c_comments,
+                views=sum(p.views for p in c_posts),
+                likes=sum(p.likes for p in c_posts),
+                comments=sum(p.comments for p in c_posts),
                 avg_engagement_rate=round(sum(c_eng) / len(c_eng), 2) if c_eng else 0.0,
                 viral_count=sum(1 for p in c_posts if p.outlier_score >= 2.0),
                 median_views=c.median_views,
             )
         )
 
+    # Also include archived usernames whose data was kept
+    if creator_id is None:
+        for uname, c_posts in by_username.items():
+            if uname in seen_usernames:
+                continue
+            c_eng = [p.engagement_rate for p in c_posts if p.views > 0]
+            creators_breakdown.append(
+                CreatorPerformanceRowOut(
+                    creator_id=None,
+                    username=uname,
+                    display_name=None,
+                    niche=c_posts[0].archived_niche or "General",
+                    avatar_local=None,
+                    posts_count=len(c_posts),
+                    reels_count=sum(1 for p in c_posts if (p.post_type or "REEL") == "REEL"),
+                    static_count=sum(1 for p in c_posts if p.post_type == "POST"),
+                    carousel_count=sum(1 for p in c_posts if p.post_type == "CAROUSEL"),
+                    views=sum(p.views for p in c_posts),
+                    likes=sum(p.likes for p in c_posts),
+                    comments=sum(p.comments for p in c_posts),
+                    avg_engagement_rate=round(sum(c_eng) / len(c_eng), 2) if c_eng else 0.0,
+                    viral_count=sum(1 for p in c_posts if p.outlier_score >= 2.0),
+                    median_views=0.0,
+                )
+            )
+
     creators_breakdown.sort(key=lambda r: (r.views, r.likes, r.comments), reverse=True)
 
-    # Top Posts sorted by views -> likes
     sorted_top = sorted(
         filtered_posts,
         key=lambda p: (p.views, p.likes, p.comments, p.outlier_score),
@@ -210,7 +232,6 @@ def get_creators_analytics(
     )[:100]
     top_posts = [serialize_reel(p) for p in sorted_top]
 
-    # Content Type Breakdown (REEL / POST / CAROUSEL)
     type_groups: Dict[str, List[Reel]] = defaultdict(list)
     for p in filtered_posts:
         type_groups[p.post_type or "REEL"].append(p)
@@ -231,13 +252,13 @@ def get_creators_analytics(
             )
         )
 
-    # Niche Breakdown
     niche_groups: Dict[str, List[Reel]] = defaultdict(list)
     niche_creators: Dict[str, set] = defaultdict(set)
     for p in filtered_posts:
-        n_name = p.creator.niche if p.creator else "General"
+        n_name = p.creator.niche if p.creator else (p.archived_niche or "General")
+        uname = p.creator.username if p.creator else (p.archived_username or "unknown")
         niche_groups[n_name].append(p)
-        niche_creators[n_name].add(p.creator_id)
+        niche_creators[n_name].add(uname)
 
     niche_breakdown: List[NicheBreakdownOut] = []
     for n_name, grp in niche_groups.items():

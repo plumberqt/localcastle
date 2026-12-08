@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   ChevronDown,
   Cookie,
-  Cpu,
   Eye,
   EyeOff,
   Globe,
@@ -19,7 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { formatRelativeTime } from "@/lib/format";
-import { AppSettings, ScriptLanguage, SyncStatus } from "@/lib/types";
+import { AppSettings, SyncStatus } from "@/lib/types";
 
 interface SettingsViewProps {
   settings: AppSettings | null;
@@ -36,8 +35,6 @@ interface SettingsViewProps {
   ) => Promise<{ success: boolean; message: string }>;
   onCancelLogin: () => Promise<void>;
   onClearSession: () => Promise<void>;
-  onChangeWhisperModel: (model: "base" | "small") => Promise<void>;
-  onChangeScriptLanguage: (language: ScriptLanguage) => Promise<void>;
   onChangePostsLimit: (count: number) => Promise<void>;
 }
 
@@ -51,8 +48,6 @@ export function SettingsView({
   onSaveSessionId,
   onCancelLogin,
   onClearSession,
-  onChangeWhisperModel,
-  onChangeScriptLanguage,
   onChangePostsLimit,
 }: SettingsViewProps) {
   const [busySessionId, setBusySessionId] = useState(false);
@@ -66,7 +61,6 @@ export function SettingsView({
   const [showAltLogins, setShowAltLogins] = useState(false);
   const [busyLogin, setBusyLogin] = useState(false);
   const [busyCreds, setBusyCreds] = useState(false);
-  const [busyModel, setBusyModel] = useState(false);
   const [postsLimitInput, setPostsLimitInput] = useState<string>(
     String(settings?.posts_per_creator ?? 12)
   );
@@ -130,15 +124,6 @@ export function SettingsView({
       });
     } finally {
       setBusyCreds(false);
-    }
-  };
-
-  const handleModelSwitch = async (model: "base" | "small") => {
-    setBusyModel(true);
-    try {
-      await onChangeWhisperModel(model);
-    } finally {
-      setBusyModel(false);
     }
   };
 
@@ -493,100 +478,6 @@ export function SettingsView({
                 ))}
               </div>
             </form>
-          </section>
-
-          <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-white/10 dark:bg-zinc-950">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950">
-                <Cpu className="h-5 w-5" />
-              </div>
-              <div>
-                <h2 className="text-sm font-bold text-zinc-950 dark:text-white">
-                  Offline AI Transcription (faster-whisper)
-                </h2>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  100% free &amp; local CPU transcription. Temp audio is deleted immediately.
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                disabled={busyModel}
-                onClick={() => handleModelSwitch("base")}
-                className={`rounded-xl border p-3 text-left transition ${
-                  settings?.whisper_model === "base"
-                    ? "border-zinc-950 bg-zinc-950 text-white dark:border-white dark:bg-white dark:text-zinc-950"
-                    : "border-zinc-200 bg-zinc-50 text-zinc-900 hover:border-zinc-400 dark:border-white/10 dark:bg-black dark:text-white dark:hover:border-white/25"
-                }`}
-              >
-                <p className="text-xs font-bold">Base Model</p>
-                <p className="mt-0.5 text-[11px] opacity-75">
-                  Fastest (~145 MB) · Great for English
-                </p>
-              </button>
-
-              <button
-                type="button"
-                disabled={busyModel}
-                onClick={() => handleModelSwitch("small")}
-                className={`rounded-xl border p-3 text-left transition ${
-                  settings?.whisper_model === "small"
-                    ? "border-zinc-950 bg-zinc-950 text-white dark:border-white dark:bg-white dark:text-zinc-950"
-                    : "border-zinc-200 bg-zinc-50 text-zinc-900 hover:border-zinc-400 dark:border-white/10 dark:bg-black dark:text-white dark:hover:border-white/25"
-                }`}
-              >
-                <p className="text-xs font-bold">Small Model</p>
-                <p className="mt-0.5 text-[11px] opacity-75">
-                  Higher accuracy (~465 MB) · CPU
-                </p>
-              </button>
-            </div>
-
-            <div className="mt-4 border-t border-zinc-200 pt-3.5 dark:border-white/10">
-              <p className="text-xs font-bold text-zinc-900 dark:text-zinc-200">
-                Script Output Language (No Urdu/Foreign Scripts)
-              </p>
-              <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-                Strictly outputs only English, Hinglish, or Hindi (Devanagari).
-              </p>
-              <div className="mt-2.5 grid grid-cols-3 gap-2">
-                {(
-                  [
-                    {
-                      id: "english" as ScriptLanguage,
-                      label: "English",
-                      desc: "Clean English",
-                    },
-                    {
-                      id: "hinglish" as ScriptLanguage,
-                      label: "Hinglish",
-                      desc: "Roman Hindi",
-                    },
-                    {
-                      id: "hindi" as ScriptLanguage,
-                      label: "Hindi",
-                      desc: "Devanagari (हिंदी)",
-                    },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => onChangeScriptLanguage(opt.id)}
-                    className={`rounded-xl border p-2.5 text-left transition ${
-                      (settings?.script_language || "english") === opt.id
-                        ? "border-zinc-950 bg-zinc-950 text-white dark:border-white dark:bg-white dark:text-zinc-950"
-                        : "border-zinc-200 bg-zinc-50 text-zinc-900 hover:border-zinc-400 dark:border-white/10 dark:bg-black dark:text-white dark:hover:border-white/25"
-                    }`}
-                  >
-                    <p className="text-xs font-bold">{opt.label}</p>
-                    <p className="mt-0.5 text-[10px] opacity-75">{opt.desc}</p>
-                  </button>
-                ))}
-              </div>
-            </div>
           </section>
 
           <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-white/10 dark:bg-zinc-950">

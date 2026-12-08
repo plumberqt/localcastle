@@ -6,22 +6,20 @@ import { AddCreatorModal } from "@/components/AddCreatorModal";
 import { CreatorsDashboardView } from "@/components/CreatorsDashboardView";
 import { CreatorsView } from "@/components/CreatorsView";
 import { FilterBar } from "@/components/FilterBar";
+import { MediaViewerModal } from "@/components/MediaViewerModal";
 import { ReelCard } from "@/components/ReelCard";
 import { SavedVaultView } from "@/components/SavedVaultView";
-import { ScriptModal } from "@/components/ScriptModal";
 import { SettingsView } from "@/components/SettingsView";
 import { ActiveTab, TopStatsBar } from "@/components/TopStatsBar";
 import { VelocityModal } from "@/components/VelocityModal";
 import { api } from "@/lib/api";
 import {
   AppSettings,
+  ArchivedCreatorData,
   Creator,
   DashboardStats,
   MetricSnapshot,
   Reel,
-  SavedScript,
-  SavedVaultItem,
-  ScriptLanguage,
   SyncStatus,
 } from "@/lib/types";
 
@@ -35,8 +33,9 @@ export default function HomePage() {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [creators, setCreators] = useState<Creator[]>([]);
+  const [archivedCreators, setArchivedCreators] = useState<ArchivedCreatorData[]>([]);
   const [reels, setReels] = useState<Reel[]>([]);
-  const [vaultItems, setVaultItems] = useState<SavedVaultItem[]>([]);
+  const [vaultItems, setVaultItems] = useState<Reel[]>([]);
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
   const [settings, setSettings] = useState<AppSettings | null>(null);
 
@@ -51,11 +50,7 @@ export default function HomePage() {
   // Loading & Modals
   const [loadingFeed, setLoadingFeed] = useState(true);
   const [addModalOpen, setAddModalOpen] = useState(false);
-  const [extractingReelId, setExtractingReelId] = useState<number | null>(null);
-  const [scriptModalData, setScriptModalData] = useState<{
-    reel: Reel;
-    script: SavedScript;
-  } | null>(null);
+  const [mediaViewerReel, setMediaViewerReel] = useState<Reel | null>(null);
 
   const [velocityReel, setVelocityReel] = useState<Reel | null>(null);
   const [velocitySnaps, setVelocitySnaps] = useState<MetricSnapshot[]>([]);
@@ -72,14 +67,16 @@ export default function HomePage() {
 
   const refreshCoreData = useCallback(async () => {
     try {
-      const [statsRes, creatorsRes, syncRes, settingsRes] = await Promise.all([
+      const [statsRes, creatorsRes, archivedRes, syncRes, settingsRes] = await Promise.all([
         api.getStats(),
         api.listCreators(),
+        api.listArchivedCreators(),
         api.getSyncStatus(),
         api.getSettings(),
       ]);
       setStats(statsRes);
       setCreators(creatorsRes);
+      setArchivedCreators(archivedRes);
       setSyncStatus(syncRes);
       setSettings(settingsRes);
     } catch (err) {
@@ -135,13 +132,11 @@ export default function HomePage() {
     applyTheme(theme === "dark" ? "light" : "dark");
   }, [theme, applyTheme]);
 
-  // Initial load
   useEffect(() => {
     refreshCoreData();
     refreshVault();
   }, [refreshCoreData, refreshVault]);
 
-  // Reload reels when filters change
   useEffect(() => {
     const timer = setTimeout(() => {
       refreshReels();
@@ -149,7 +144,6 @@ export default function HomePage() {
     return () => clearTimeout(timer);
   }, [refreshReels]);
 
-  // Poll sync progress while syncing
   useEffect(() => {
     if (!syncStatus?.is_syncing) return;
     const interval = setInterval(async () => {
@@ -161,13 +155,12 @@ export default function HomePage() {
           showToast("success", nextStatus.status_message || "Sync completed.");
         }
       } catch {
-        // ignore transient poll error
+        // ignore
       }
     }, 1800);
     return () => clearInterval(interval);
   }, [syncStatus?.is_syncing, refreshCoreData, refreshReels, refreshVault, showToast]);
 
-  // Poll Instagram login session while browser login is open
   useEffect(() => {
     if (!settings?.session?.login_in_progress) return;
     const interval = setInterval(async () => {
@@ -216,8 +209,8 @@ export default function HomePage() {
     try {
       const updated = await api.toggleBookmark(reelId);
       setReels((prev) => prev.map((r) => (r.id === reelId ? updated : r)));
-      if (scriptModalData?.reel.id === reelId) {
-        setScriptModalData((prev) => (prev ? { ...prev, reel: updated } : null));
+      if (mediaViewerReel?.id === reelId) {
+        setMediaViewerReel(updated);
       }
       await Promise.all([refreshCoreData(), refreshVault()]);
     } catch (err) {
@@ -225,26 +218,15 @@ export default function HomePage() {
     }
   };
 
-  const handleExtractScript = async (
-    reel: Reel,
-    force = false,
-    language?: ScriptLanguage
-  ) => {
-    setExtractingReelId(reel.id);
+  const handleDeleteReel = async (reelId: number) => {
     try {
-      if (!force && reel.has_script) {
-        const existing = await api.getScript(reel.id);
-        setScriptModalData({ reel, script: existing });
-        return;
-      }
-      const script = await api.extractScript(reel.id, force, language);
-      setScriptModalData({ reel: { ...reel, has_script: true, hook_preview: script.hook_text }, script });
-      await Promise.all([refreshCoreData(), refreshReels(), refreshVault()]);
-      showToast("success", "Hook & full script extracted offline and saved permanently!");
+      await api.deleteReel(reelId);
+      setReels((prev) => prev.filter((r) => r.id !== reelId));
+      setVaultItems((prev) => prev.filter((r) => r.id !== reelId));
+      await refreshCoreData();
+      showToast("success", "Post and its local media files deleted.");
     } catch (err) {
-      showToast("error", err instanceof Error ? err.message : "Script extraction failed.");
-    } finally {
-      setExtractingReelId(null);
+      showToast("error", err instanceof Error ? err.message : "Failed to delete post.");
     }
   };
 
@@ -281,10 +263,27 @@ export default function HomePage() {
     showToast("success", "Creator settings updated.");
   };
 
-  const handleDeleteCreator = async (creatorId: number) => {
-    await api.deleteCreator(creatorId);
+  const handleDeleteCreator = async (creatorId: number, deleteData: boolean) => {
+    await api.deleteCreator(creatorId, deleteData);
+    if (selectedCreatorId === creatorId) {
+      setSelectedCreatorId(null);
+    }
     await Promise.all([refreshCoreData(), refreshReels(), refreshVault()]);
-    showToast("success", "Creator removed.");
+    showToast(
+      "success",
+      deleteData
+        ? "Creator and all their fetched data permanently deleted."
+        : "Creator removed from tracking. Fetched posts were kept."
+    );
+  };
+
+  const handleDeleteArchivedData = async (username: string) => {
+    const res = await api.deleteArchivedCreatorData(username);
+    await Promise.all([refreshCoreData(), refreshReels(), refreshVault()]);
+    showToast(
+      "success",
+      `Deleted ${res.posts_deleted} preserved posts for @${res.username}.`
+    );
   };
 
   const handleLaunchBurnerLogin = async () => {
@@ -324,18 +323,6 @@ export default function HomePage() {
     const nextSettings = await api.getSettings();
     setSettings(nextSettings);
     showToast("success", "Saved Instagram session cleared.");
-  };
-
-  const handleChangeWhisperModel = async (model: "base" | "small") => {
-    const updated = await api.updateSettings({ whisper_model: model });
-    setSettings(updated);
-    showToast("success", `Switched local Whisper model to "${model}".`);
-  };
-
-  const handleChangeScriptLanguage = async (language: ScriptLanguage) => {
-    const updated = await api.updateSettings({ script_language: language });
-    setSettings(updated);
-    showToast("success", `Script language set to "${language}".`);
   };
 
   const handleChangePostsLimit = async (count: number) => {
@@ -433,10 +420,10 @@ export default function HomePage() {
                   <ReelCard
                     key={reel.id}
                     reel={reel}
-                    isExtracting={extractingReelId === reel.id}
                     onToggleBookmark={handleToggleBookmark}
-                    onExtractScript={(r) => handleExtractScript(r, false)}
+                    onOpenMedia={setMediaViewerReel}
                     onOpenVelocity={handleOpenVelocity}
+                    onDeleteReel={handleDeleteReel}
                   />
                 ))}
               </div>
@@ -448,8 +435,7 @@ export default function HomePage() {
           <CreatorsDashboardView
             creators={creators}
             niches={niches}
-            onExtractScript={(reel) => handleExtractScript(reel, false)}
-            extractingReelId={extractingReelId}
+            onOpenMedia={setMediaViewerReel}
           />
         )}
 
@@ -458,21 +444,22 @@ export default function HomePage() {
             items={vaultItems}
             niches={niches}
             onToggleBookmark={handleToggleBookmark}
-            onOpenScript={(reel, script) => setScriptModalData({ reel, script })}
-            onExtractScript={(reel) => handleExtractScript(reel, false)}
-            extractingReelId={extractingReelId}
+            onOpenMedia={setMediaViewerReel}
+            onDeleteReel={handleDeleteReel}
           />
         )}
 
         {activeTab === "creators" && (
           <CreatorsView
             creators={creators}
+            archivedCreators={archivedCreators}
             defaultPostsLimit={settings?.posts_per_creator ?? 12}
             isSyncing={Boolean(syncStatus?.is_syncing)}
             onOpenAdd={() => setAddModalOpen(true)}
             onSyncCreator={handleSyncCreator}
             onUpdateCreator={handleUpdateCreator}
             onDeleteCreator={handleDeleteCreator}
+            onDeleteArchivedData={handleDeleteArchivedData}
           />
         )}
 
@@ -487,8 +474,6 @@ export default function HomePage() {
             onSaveSessionId={handleSaveSessionId}
             onCancelLogin={handleCancelLogin}
             onClearSession={handleClearSession}
-            onChangeWhisperModel={handleChangeWhisperModel}
-            onChangeScriptLanguage={handleChangeScriptLanguage}
             onChangePostsLimit={handleChangePostsLimit}
           />
         )}
@@ -502,16 +487,11 @@ export default function HomePage() {
         onAdd={handleAddCreator}
       />
 
-      <ScriptModal
-        reel={scriptModalData?.reel || null}
-        script={scriptModalData?.script || null}
-        defaultLanguage={settings?.script_language || "english"}
-        isReextracting={Boolean(
-          scriptModalData && extractingReelId === scriptModalData.reel.id
-        )}
-        onClose={() => setScriptModalData(null)}
-        onReextract={(r, lang) => handleExtractScript(r, true, lang)}
+      <MediaViewerModal
+        reel={mediaViewerReel}
+        onClose={() => setMediaViewerReel(null)}
         onToggleBookmark={handleToggleBookmark}
+        onDeleteReel={handleDeleteReel}
       />
 
       <VelocityModal

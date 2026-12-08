@@ -85,7 +85,6 @@ def _extract_thumbnail_url(node: dict) -> Optional[str]:
         candidates = iv2.get("candidates", [])
         if candidates and isinstance(candidates, list):
             return candidates[0].get("url")
-    # For carousel posts, check first slide's image_versions2
     carousel_media = node.get("carousel_media")
     if isinstance(carousel_media, list) and carousel_media:
         first_slide = carousel_media[0]
@@ -100,6 +99,71 @@ def _extract_thumbnail_url(node: dict) -> Optional[str]:
         if isinstance(val, str) and val.startswith("http"):
             return val
     return None
+
+
+def _extract_video_url(node: dict) -> Optional[str]:
+    vv = node.get("video_versions")
+    if isinstance(vv, list) and vv:
+        url = vv[0].get("url")
+        if isinstance(url, str) and url.startswith("http"):
+            return url
+    v_url = node.get("video_url")
+    if isinstance(v_url, str) and v_url.startswith("http"):
+        return v_url
+    return None
+
+
+def _extract_media_items(node: dict) -> List[dict]:
+    """Extract all carousel slides or single image/video media items."""
+    items: List[dict] = []
+
+    carousel_media = node.get("carousel_media")
+    if isinstance(carousel_media, list) and carousel_media:
+        for slide in carousel_media:
+            if not isinstance(slide, dict):
+                continue
+            vid = _extract_video_url(slide)
+            img = _extract_thumbnail_url(slide)
+            items.append(
+                {
+                    "type": "video" if vid or slide.get("media_type") == 2 else "image",
+                    "remote_url": vid or img,
+                    "thumb_url": img,
+                    "local_file": None,
+                }
+            )
+        return items
+
+    sidecar_edges = node.get("edge_sidecar_to_children", {}).get("edges", [])
+    if isinstance(sidecar_edges, list) and sidecar_edges:
+        for edge in sidecar_edges:
+            sub = edge.get("node", {}) if isinstance(edge, dict) else {}
+            if not sub:
+                continue
+            vid = _extract_video_url(sub)
+            img = _extract_thumbnail_url(sub)
+            items.append(
+                {
+                    "type": "video" if vid or sub.get("is_video") else "image",
+                    "remote_url": vid or img,
+                    "thumb_url": img,
+                    "local_file": None,
+                }
+            )
+        return items
+
+    vid = _extract_video_url(node)
+    img = _extract_thumbnail_url(node)
+    if vid or img:
+        items.append(
+            {
+                "type": "video" if vid or node.get("media_type") == 2 or node.get("is_video") else "image",
+                "remote_url": vid or img,
+                "thumb_url": img,
+                "local_file": None,
+            }
+        )
+    return items
 
 
 def _extract_posted_at(node: dict) -> Optional[datetime]:
@@ -186,13 +250,17 @@ def _walk_json_for_posts(obj: Any, collected: Dict[str, dict], profile_meta: dic
                 )
                 caption = _extract_caption(candidate)
                 thumb = _extract_thumbnail_url(candidate)
+                video_url = _extract_video_url(candidate)
+                media_items = _extract_media_items(candidate)
                 posted_at = _extract_posted_at(candidate)
 
                 existing = collected.get(code, {})
-                # Preserve REEL or CAROUSEL over generic POST if seen in multiple endpoints
                 resolved_type = existing.get("post_type")
                 if not resolved_type or resolved_type == "POST":
                     resolved_type = post_type
+
+                existing_items = existing.get("media_items") or []
+                best_items = media_items if len(media_items) >= len(existing_items) else existing_items
 
                 url_segment = "reel" if resolved_type == "REEL" else "p"
                 collected[code] = {
@@ -200,6 +268,8 @@ def _walk_json_for_posts(obj: Any, collected: Dict[str, dict], profile_meta: dic
                     "reel_url": f"https://www.instagram.com/{url_segment}/{code}/",
                     "post_type": resolved_type,
                     "thumbnail_url": thumb or existing.get("thumbnail_url"),
+                    "video_url": video_url or existing.get("video_url"),
+                    "media_items": best_items,
                     "caption": caption if caption is not None else existing.get("caption"),
                     "posted_at": posted_at or existing.get("posted_at"),
                     "views": max(int(views or 0), int(existing.get("views", 0))),
@@ -258,7 +328,6 @@ def _human_scroll_to_target(page: Page, collected: Dict[str, dict], target_count
 
 
 def _dismiss_popups(page: Page) -> None:
-    """Close common non-blocking Instagram overlays."""
     selectors = [
         "button:has-text('Not Now')",
         "button:has-text('Not now')",
@@ -330,6 +399,8 @@ def _extract_dom_posts(page: Page, limit: int) -> List[dict]:
                 "reel_url": f"https://www.instagram.com/{url_segment}/{code}/",
                 "post_type": post_type,
                 "thumbnail_url": item.get("thumb") or None,
+                "video_url": None,
+                "media_items": [],
                 "caption": item.get("alt") or None,
                 "posted_at": None,
                 "views": views,
@@ -341,7 +412,7 @@ def _extract_dom_posts(page: Page, limit: int) -> List[dict]:
 
 
 def _enrich_post_from_page(page: Page, post: dict) -> dict:
-    """Visit an individual post/reel briefly if likes/comments/caption were missing."""
+    """Visit an individual post/reel briefly if metrics or carousel slides are missing."""
     try:
         captured: Dict[str, dict] = {}
         meta_holder: dict = {}
@@ -357,7 +428,7 @@ def _enrich_post_from_page(page: Page, post: dict) -> dict:
 
         page.on("response", on_resp)
         page.goto(post["reel_url"], wait_until="domcontentloaded", timeout=25000)
-        time.sleep(random.uniform(1.6, 2.8))
+        time.sleep(random.uniform(1.6, 2.6))
 
         code = post["reel_id"]
         if code in captured:
@@ -367,7 +438,10 @@ def _enrich_post_from_page(page: Page, post: dict) -> dict:
             post["comments"] = max(post["comments"], c.get("comments", 0))
             post["caption"] = post["caption"] or c.get("caption")
             post["thumbnail_url"] = post["thumbnail_url"] or c.get("thumbnail_url")
+            post["video_url"] = post.get("video_url") or c.get("video_url")
             post["posted_at"] = post["posted_at"] or c.get("posted_at")
+            if c.get("media_items") and len(c["media_items"]) > len(post.get("media_items") or []):
+                post["media_items"] = c["media_items"]
             if c.get("post_type") in ("REEL", "CAROUSEL"):
                 post["post_type"] = c["post_type"]
 
@@ -431,7 +505,7 @@ def _download_image(url: Optional[str], dest: Path, page: Optional[Page] = None)
 def scrape_creator_reels_sync(username: str, limit: int = 12) -> Tuple[dict, List[dict]]:
     """
     Synchronously scrape up to `limit` latest posts (Reels, Static Posts, Carousels)
-    for a creator using Playwright. Runs inside a worker thread on Windows.
+    including carousel slides and video URLs using Playwright.
     """
     ensure_data_dirs()
     limit = max(1, min(200, int(limit)))
@@ -490,7 +564,6 @@ def scrape_creator_reels_sync(username: str, limit: int = 12) -> Tuple[dict, Lis
         page.on("response", handle_response)
 
         try:
-            # 1) Scrape main profile grid (Reels + Static Posts + Carousels)
             logger.info("Navigating to %s (target: %s posts)", profile_url, limit)
             page.goto(profile_url, wait_until="domcontentloaded", timeout=45000)
             time.sleep(random.uniform(2.5, 3.8))
@@ -518,7 +591,6 @@ def scrape_creator_reels_sync(username: str, limit: int = 12) -> Tuple[dict, Lis
 
             dom_posts = _extract_dom_posts(page, limit)
 
-            # 2) Also check /reels/ tab briefly to ensure Reel play_counts are populated
             try:
                 page.goto(reels_url, wait_until="domcontentloaded", timeout=35000)
                 time.sleep(random.uniform(2.0, 3.0))
@@ -535,7 +607,6 @@ def scrape_creator_reels_sync(username: str, limit: int = 12) -> Tuple[dict, Lis
             except Exception as exc:
                 logger.debug("Optional /reels/ tab enrichment skipped for @%s: %s", username, exc)
 
-            # Merge DOM order with network-captured metadata
             ordered_posts: List[dict] = []
             seen_codes = set()
 
@@ -553,6 +624,8 @@ def scrape_creator_reels_sync(username: str, limit: int = 12) -> Tuple[dict, Lis
                         "reel_url": f"https://www.instagram.com/{url_segment}/{code}/",
                         "post_type": post_type,
                         "thumbnail_url": net_item.get("thumbnail_url") or dom_item.get("thumbnail_url"),
+                        "video_url": net_item.get("video_url"),
+                        "media_items": net_item.get("media_items") or [],
                         "caption": net_item.get("caption") or dom_item.get("caption"),
                         "posted_at": net_item.get("posted_at"),
                         "views": max(net_item.get("views", 0), dom_item.get("views", 0)),
@@ -585,14 +658,52 @@ def scrape_creator_reels_sync(username: str, limit: int = 12) -> Tuple[dict, Lis
 
             enriched_visits = 0
             for post in latest_posts:
-                if post["likes"] == 0 and post["comments"] == 0 and enriched_visits < 6:
+                needs_slides = (
+                    post.get("post_type") == "CAROUSEL"
+                    and len(post.get("media_items") or []) <= 1
+                )
+                if ((post["likes"] == 0 and post["comments"] == 0) or needs_slides) and enriched_visits < 8:
                     _enrich_post_from_page(page, post)
                     enriched_visits += 1
-                post["local_thumbnail"] = _download_image(
+
+                # Download main thumbnail locally
+                local_thumb = _download_image(
                     post.get("thumbnail_url"),
                     THUMBNAILS_DIR / f"{post['reel_id']}.jpg",
                     page=page,
                 )
+                post["local_thumbnail"] = local_thumb
+
+                # Download carousel slide thumbnails locally so all slides load offline
+                saved_media_items: List[dict] = []
+                raw_items = post.get("media_items") or []
+                for idx, m_item in enumerate(raw_items):
+                    slide_type = m_item.get("type", "image")
+                    thumb_src = m_item.get("thumb_url") or (
+                        m_item.get("remote_url") if slide_type == "image" else None
+                    )
+                    slide_local_img = _download_image(
+                        thumb_src,
+                        THUMBNAILS_DIR / f"{post['reel_id']}_slide_{idx}.jpg",
+                        page=page,
+                    )
+                    saved_media_items.append(
+                        {
+                            "type": slide_type,
+                            "local_file": slide_local_img,
+                            "remote_url": m_item.get("remote_url"),
+                        }
+                    )
+
+                if not saved_media_items and local_thumb:
+                    saved_media_items.append(
+                        {
+                            "type": "video" if post.get("post_type") == "REEL" else "image",
+                            "local_file": local_thumb,
+                            "remote_url": post.get("video_url") or post.get("thumbnail_url"),
+                        }
+                    )
+                post["media_items"] = saved_media_items
 
             return profile_meta, latest_posts
         finally:
@@ -628,16 +739,21 @@ def persist_creator_scrape(
         likes = max(0, int(item.get("likes") or 0))
         comments = max(0, int(item.get("comments") or 0))
         eng_rate = round(((likes + comments) / views) * 100.0, 2) if views > 0 else 0.0
+        media_json = json.dumps(item.get("media_items") or [], ensure_ascii=False)
 
         reel = db.query(Reel).filter(Reel.reel_id == code).first()
         if reel is None:
             reel = Reel(
                 creator_id=creator.id,
+                archived_username=creator.username,
+                archived_niche=creator.niche,
                 reel_id=code,
                 reel_url=item["reel_url"],
                 post_type=post_type,
                 thumbnail_url=item.get("thumbnail_url"),
                 local_thumbnail=item.get("local_thumbnail"),
+                video_url=item.get("video_url"),
+                media_items_json=media_json,
                 caption=item.get("caption"),
                 posted_at=item.get("posted_at"),
                 views=views,
@@ -652,12 +768,18 @@ def persist_creator_scrape(
             db.flush()
         else:
             reel.creator_id = creator.id
+            reel.archived_username = creator.username
+            reel.archived_niche = creator.niche
             reel.post_type = post_type
             reel.reel_url = item["reel_url"]
             if item.get("thumbnail_url"):
                 reel.thumbnail_url = item["thumbnail_url"]
             if item.get("local_thumbnail"):
                 reel.local_thumbnail = item["local_thumbnail"]
+            if item.get("video_url"):
+                reel.video_url = item["video_url"]
+            if item.get("media_items"):
+                reel.media_items_json = media_json
             if item.get("caption"):
                 reel.caption = item["caption"]
             if item.get("posted_at"):
@@ -703,7 +825,6 @@ def persist_creator_scrape(
         if r.views > 0 and median_views > 0:
             score = round(r.views / median_views, 2)
         elif median_interactions > 0 and (r.likes + r.comments) > 0:
-            # Static Posts & Carousels don't expose views; score via Likes + Comments vs median
             score = round((r.likes + r.comments) / median_interactions, 2)
         else:
             score = 1.0

@@ -12,9 +12,10 @@ import {
   Image as ImageIcon,
   Layers,
   Loader2,
+  Maximize2,
+  Play,
   RotateCcw,
   Search,
-  Sparkles,
 } from "lucide-react";
 import { api, getThumbnailUrl } from "@/lib/api";
 import { formatCompactNumber } from "@/lib/format";
@@ -28,8 +29,7 @@ import {
 interface CreatorsDashboardViewProps {
   creators: Creator[];
   niches: string[];
-  onExtractScript: (reel: Reel) => void;
-  extractingReelId: number | null;
+  onOpenMedia: (reel: Reel) => void;
 }
 
 type MetricKey = "views" | "likes" | "comments" | "engagement_rate";
@@ -73,8 +73,7 @@ const METRIC_CONFIG: Record<
 export function CreatorsDashboardView({
   creators,
   niches,
-  onExtractScript,
-  extractingReelId,
+  onOpenMedia,
 }: CreatorsDashboardViewProps) {
   const [days, setDays] = useState<number>(28);
   const [postType, setPostType] = useState<string>("all");
@@ -911,7 +910,6 @@ export function CreatorsDashboardView({
               <tbody className="divide-y divide-zinc-200 dark:divide-white/[0.06]">
                 {sortedPosts.map((p) => {
                   const thumb = getThumbnailUrl(p.local_thumbnail, p.thumbnail_url);
-                  const extracting = extractingReelId === p.id;
                   const pType = (p.post_type || "REEL").toUpperCase();
                   return (
                     <tr key={p.id} className="hover:bg-zinc-50 dark:hover:bg-white/[0.03]">
@@ -921,7 +919,8 @@ export function CreatorsDashboardView({
                             <img
                               src={thumb}
                               alt={p.creator_username}
-                              className="h-10 w-8 shrink-0 rounded object-cover"
+                              onClick={() => onOpenMedia(p)}
+                              className="h-10 w-8 shrink-0 cursor-pointer rounded object-contain bg-black"
                             />
                           )}
                           <div className="min-w-0 max-w-xs">
@@ -963,6 +962,23 @@ export function CreatorsDashboardView({
                       </td>
                       <td className="px-4 py-2.5 text-right">
                         <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onOpenMedia(p)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-zinc-950 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200"
+                          >
+                            {pType === "REEL" ? (
+                              <>
+                                <Play className="h-3 w-3 fill-current" />
+                                <span>Play</span>
+                              </>
+                            ) : (
+                              <>
+                                <Maximize2 className="h-3 w-3" />
+                                <span>View</span>
+                              </>
+                            )}
+                          </button>
                           <a
                             href={p.reel_url}
                             target="_blank"
@@ -972,21 +988,6 @@ export function CreatorsDashboardView({
                           >
                             <ExternalLink className="h-3.5 w-3.5" />
                           </a>
-                          {pType !== "POST" && (
-                            <button
-                              type="button"
-                              onClick={() => onExtractScript(p)}
-                              disabled={extracting}
-                              className="inline-flex items-center gap-1 rounded-lg bg-zinc-950 px-2 py-1 text-[11px] font-semibold text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200"
-                            >
-                              {extracting ? (
-                                <Loader2 className="h-3 w-3 animate-spin" />
-                              ) : (
-                                <Sparkles className="h-3 w-3" />
-                              )}
-                              <span>{p.has_script ? "Script" : "Extract"}</span>
-                            </button>
-                          )}
                         </div>
                       </td>
                     </tr>

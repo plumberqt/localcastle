@@ -11,15 +11,8 @@ from app.schemas import (
     SessionIdSaveResponse,
     SessionStatusOut,
 )
+from app.services.app_settings import get_posts_per_creator, set_posts_per_creator
 from app.services.ig_session import session_manager
-from app.services.transcriber import (
-    get_posts_per_creator,
-    get_script_language,
-    get_whisper_model_name,
-    set_posts_per_creator,
-    set_script_language,
-    set_whisper_model_name,
-)
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
@@ -28,8 +21,6 @@ router = APIRouter(prefix="/api/settings", tags=["settings"])
 def get_settings():
     local_ip = get_local_ip()
     return AppSettingsOut(
-        whisper_model=get_whisper_model_name(),
-        script_language=get_script_language(),
         posts_per_creator=get_posts_per_creator(),
         local_ip=local_ip,
         frontend_network_url=f"http://{local_ip}:{FRONTEND_PORT}",
@@ -40,10 +31,6 @@ def get_settings():
 
 @router.patch("", response_model=AppSettingsOut)
 def update_settings(payload: AppSettingsUpdate):
-    if payload.whisper_model is not None:
-        set_whisper_model_name(payload.whisper_model)
-    if payload.script_language is not None:
-        set_script_language(payload.script_language)
     if payload.posts_per_creator is not None:
         set_posts_per_creator(payload.posts_per_creator)
     return get_settings()

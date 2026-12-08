@@ -6,12 +6,12 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 DATA_DIR = BASE_DIR / "data"
 THUMBNAILS_DIR = DATA_DIR / "thumbnails"
+MEDIA_DIR = DATA_DIR / "media"
 TEMP_AUDIO_DIR = DATA_DIR / "temp_audio"
 DB_PATH = DATA_DIR / "sandcastle_local.db"
 IG_SESSION_PATH = DATA_DIR / "ig_session.json"
 SETTINGS_PATH = DATA_DIR / "app_settings.json"
 
-DEFAULT_WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "base")
 DEFAULT_POSTS_PER_CREATOR = int(os.environ.get("POSTS_PER_CREATOR", "12"))
 BACKEND_PORT = int(os.environ.get("BACKEND_PORT", "8000"))
 FRONTEND_PORT = int(os.environ.get("FRONTEND_PORT", "3000"))
@@ -21,7 +21,7 @@ def ensure_data_dirs() -> None:
     """Create persistent local data directories automatically."""
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     THUMBNAILS_DIR.mkdir(parents=True, exist_ok=True)
-    TEMP_AUDIO_DIR.mkdir(parents=True, exist_ok=True)
+    MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def get_local_ip() -> str:

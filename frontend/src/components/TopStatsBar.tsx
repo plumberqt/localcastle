@@ -126,7 +126,7 @@ export function TopStatsBar({
             >
               <Bookmark className="h-3.5 w-3.5" />
               Saved Vault
-              {stats && (stats.bookmarked_reels > 0 || stats.saved_scripts > 0) && (
+              {stats && stats.bookmarked_reels > 0 && (
                 <span
                   className={`rounded-full px-1.5 py-0.2 font-mono-tabular text-[10px] ${
                     activeTab === "vault"
@@ -134,7 +134,7 @@ export function TopStatsBar({
                       : "bg-zinc-200 text-zinc-800 dark:bg-white/15 dark:text-zinc-200"
                   }`}
                 >
-                  {Math.max(stats.bookmarked_reels, stats.saved_scripts)}
+                  {stats.bookmarked_reels}
                 </span>
               )}
             </button>

@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import {
+  Archive,
   Check,
   Edit3,
   ExternalLink,
@@ -9,13 +10,15 @@ import {
   RefreshCw,
   Trash2,
   Users,
+  X,
 } from "lucide-react";
 import { getThumbnailUrl } from "@/lib/api";
 import { formatCompactNumber, formatRelativeTime } from "@/lib/format";
-import { Creator } from "@/lib/types";
+import { ArchivedCreatorData, Creator } from "@/lib/types";
 
 interface CreatorsViewProps {
   creators: Creator[];
+  archivedCreators: ArchivedCreatorData[];
   defaultPostsLimit?: number;
   isSyncing: boolean;
   onOpenAdd: () => void;
@@ -24,22 +27,27 @@ interface CreatorsViewProps {
     id: number,
     payload: { niche?: string; posts_limit?: number | null }
   ) => Promise<void>;
-  onDeleteCreator: (id: number) => Promise<void>;
+  onDeleteCreator: (id: number, deleteData: boolean) => Promise<void>;
+  onDeleteArchivedData: (username: string) => Promise<void>;
 }
 
 export function CreatorsView({
   creators,
+  archivedCreators,
   defaultPostsLimit = 12,
   isSyncing,
   onOpenAdd,
   onSyncCreator,
   onUpdateCreator,
   onDeleteCreator,
+  onDeleteArchivedData,
 }: CreatorsViewProps) {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [nicheDraft, setNicheDraft] = useState("");
   const [limitEditingId, setLimitEditingId] = useState<number | null>(null);
   const [limitDraft, setLimitDraft] = useState("");
+  const [confirmDeleteCreator, setConfirmDeleteCreator] = useState<Creator | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
 
   const startEdit = (c: Creator) => {
     setEditingId(c.id);
@@ -64,15 +72,26 @@ export function CreatorsView({
     setLimitEditingId(null);
   };
 
+  const handleConfirmDelete = async (deleteData: boolean) => {
+    if (!confirmDeleteCreator) return;
+    setDeletingBusy(true);
+    try {
+      await onDeleteCreator(confirmDeleteCreator.id, deleteData);
+      setConfirmDeleteCreator(null);
+    } finally {
+      setDeletingBusy(false);
+    }
+  };
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-white/10 dark:bg-zinc-950">
         <div>
           <h2 className="text-base font-bold text-zinc-950 dark:text-white">
             Tracked Instagram Creators
           </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Outlier multipliers are calculated relative to each creator&apos;s median Reel views.
+            Outlier multipliers are calculated relative to each creator&apos;s median views/interactions.
           </p>
         </div>
         <button
@@ -89,10 +108,10 @@ export function CreatorsView({
         <div className="rounded-2xl border border-dashed border-zinc-300 bg-white p-12 text-center dark:border-white/15 dark:bg-zinc-950">
           <Users className="mx-auto mb-3 h-8 w-8 text-zinc-400 dark:text-zinc-600" />
           <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-200">
-            No creators tracked yet
+            No active creators tracked
           </h3>
           <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-            Add your first Instagram creator and niche tag to start detecting viral Reels.
+            Add your first Instagram creator and niche tag to start detecting viral posts.
           </p>
         </div>
       ) : (
@@ -242,9 +261,9 @@ export function CreatorsView({
                     </button>
                     <button
                       type="button"
-                      onClick={() => onDeleteCreator(c.id)}
+                      onClick={() => setConfirmDeleteCreator(c)}
                       className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-600 transition hover:bg-rose-500/20 dark:text-rose-400"
-                      title="Delete creator and their Reels"
+                      title="Remove creator (choose whether to keep or delete data)"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -253,6 +272,107 @@ export function CreatorsView({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Preserved Data from Removed Creators (Full User Control) */}
+      {archivedCreators.length > 0 && (
+        <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-white/10 dark:bg-zinc-950">
+          <div className="flex items-center gap-2.5">
+            <Archive className="h-4 w-4 text-zinc-600 dark:text-zinc-400" />
+            <div>
+              <h3 className="text-sm font-bold text-zinc-950 dark:text-white">
+                Preserved Data from Removed Creators
+              </h3>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                You removed these creators from tracking while keeping their fetched posts. Delete any dataset whenever you want.
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {archivedCreators.map((item) => (
+              <div
+                key={item.username}
+                className="flex items-center justify-between rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 dark:border-white/10 dark:bg-black"
+              >
+                <div>
+                  <p className="text-xs font-bold text-zinc-950 dark:text-white">
+                    @{item.username}
+                  </p>
+                  <p className="text-[11px] text-zinc-500">
+                    {item.niche} · {item.posts_count} fetched posts kept
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onDeleteArchivedData(item.username)}
+                  className="flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-rose-600 transition hover:bg-rose-500/20 dark:text-rose-400"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  <span>Delete Data</span>
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Remove Creator Confirmation Modal: Choose Keep Data vs Delete Data */}
+      {confirmDeleteCreator && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-white/15 dark:bg-zinc-950">
+            <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4 dark:border-white/10">
+              <h3 className="text-sm font-bold text-zinc-950 dark:text-white">
+                Remove @{confirmDeleteCreator.username}?
+              </h3>
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteCreator(null)}
+                className="rounded-lg p-1 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/10"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 p-5 text-xs text-zinc-600 dark:text-zinc-300">
+              <p>
+                This creator currently has{" "}
+                <span className="font-bold text-zinc-950 dark:text-white">
+                  {confirmDeleteCreator.reel_count} fetched posts
+                </span>{" "}
+                stored locally. Choose what to do with their fetched data:
+              </p>
+
+              <button
+                type="button"
+                disabled={deletingBusy}
+                onClick={() => handleConfirmDelete(false)}
+                className="flex w-full flex-col items-start rounded-xl border border-zinc-300 bg-zinc-50 p-3.5 text-left transition hover:border-zinc-950 dark:border-white/15 dark:bg-black dark:hover:border-white"
+              >
+                <span className="font-bold text-zinc-950 dark:text-white">
+                  1. Remove Creator Only (Keep Fetched Data)
+                </span>
+                <span className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                  Stops tracking @{confirmDeleteCreator.username}, but preserves all fetched Reels, Static Posts, Carousels &amp; Vault items.
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={deletingBusy}
+                onClick={() => handleConfirmDelete(true)}
+                className="flex w-full flex-col items-start rounded-xl border border-rose-500/40 bg-rose-500/10 p-3.5 text-left transition hover:bg-rose-500/20"
+              >
+                <span className="font-bold text-rose-700 dark:text-rose-300">
+                  2. Remove Creator &amp; Delete All Fetched Data
+                </span>
+                <span className="mt-0.5 text-[11px] text-rose-600/80 dark:text-rose-300/80">
+                  Permanently deletes @{confirmDeleteCreator.username} plus all their scraped posts, thumbnails, and cached videos.
+                </span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

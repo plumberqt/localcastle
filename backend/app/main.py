@@ -7,10 +7,10 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import desc, func
 from sqlalchemy.orm import Session
 
-from app.config import BACKEND_PORT, FRONTEND_PORT, THUMBNAILS_DIR, ensure_data_dirs, get_local_ip
+from app.config import BACKEND_PORT, FRONTEND_PORT, MEDIA_DIR, THUMBNAILS_DIR, ensure_data_dirs, get_local_ip
 from app.database import get_db, init_db
-from app.models import Creator, Reel, SavedScript, SyncLog
-from app.routers import analytics, creators, reels, scripts, settings, sync
+from app.models import Creator, Reel, SyncLog
+from app.routers import analytics, creators, reels, settings, sync
 from app.schemas import DashboardStats
 from app.services.scheduler import sync_manager
 
@@ -27,7 +27,7 @@ async def lifespan(app: FastAPI):
     init_db()
     sync_manager.start()
     local_ip = get_local_ip()
-    logger.info("Sandcastle Local Backend ready at http://0.0.0.0:%s (LAN: http://%s:%s)", BACKEND_PORT, local_ip, BACKEND_PORT)
+    logger.info("LocalCastle Backend ready at http://0.0.0.0:%s (LAN: http://%s:%s)", BACKEND_PORT, local_ip, BACKEND_PORT)
     try:
         yield
     finally:
@@ -37,9 +37,9 @@ async def lifespan(app: FastAPI):
 ensure_data_dirs()
 
 app = FastAPI(
-    title="Sandcastle Local API",
-    description="Local-first Instagram Creator & Viral Reel Intelligence Engine",
-    version="1.0.0",
+    title="LocalCastle API",
+    description="Local-first Instagram Creator Radar & Viral Media Intelligence Engine",
+    version="2.0.0",
     lifespan=lifespan,
 )
 
@@ -52,10 +52,10 @@ app.add_middleware(
 )
 
 app.mount("/thumbnails", StaticFiles(directory=str(THUMBNAILS_DIR)), name="thumbnails")
+app.mount("/media", StaticFiles(directory=str(MEDIA_DIR)), name="media")
 
 app.include_router(creators.router)
 app.include_router(reels.router)
-app.include_router(scripts.router)
 app.include_router(sync.router)
 app.include_router(settings.router)
 app.include_router(analytics.router)
@@ -82,7 +82,6 @@ def get_dashboard_stats(db: Session = Depends(get_db)):
     bookmarked_reels = (
         db.query(func.count(Reel.id)).filter(Reel.is_bookmarked.is_(True)).scalar() or 0
     )
-    saved_scripts = db.query(func.count(SavedScript.id)).scalar() or 0
 
     last_log = (
         db.query(SyncLog)
@@ -101,8 +100,9 @@ def get_dashboard_stats(db: Session = Depends(get_db)):
         if latest_creator:
             last_sync_at = latest_creator.last_synced_at
 
-    niche_rows = db.query(Creator.niche).distinct().order_by(Creator.niche.asc()).all()
-    niches = [row[0] for row in niche_rows if row[0]]
+    creator_niches = {row[0] for row in db.query(Creator.niche).distinct().all() if row[0]}
+    archived_niches = {row[0] for row in db.query(Reel.archived_niche).distinct().all() if row[0]}
+    niches = sorted(creator_niches | archived_niches)
 
     local_ip = get_local_ip()
     return DashboardStats(
@@ -111,7 +111,6 @@ def get_dashboard_stats(db: Session = Depends(get_db)):
         viral_outliers=viral_outliers,
         trending_reels=trending_reels,
         bookmarked_reels=bookmarked_reels,
-        saved_scripts=saved_scripts,
         last_sync_at=last_sync_at,
         local_ip=local_ip,
         frontend_network_url=f"http://{local_ip}:{FRONTEND_PORT}",

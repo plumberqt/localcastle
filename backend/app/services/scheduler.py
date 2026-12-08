@@ -13,7 +13,7 @@ from app.services.scraper import (
     random_inter_profile_delay,
     scrape_creator_reels_sync,
 )
-from app.services.transcriber import get_posts_per_creator
+from app.services.app_settings import get_posts_per_creator
 
 logger = logging.getLogger(__name__)
 

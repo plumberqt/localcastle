@@ -13,9 +13,22 @@ export interface Creator {
   created_at: string;
 }
 
+export interface ArchivedCreatorData {
+  username: string;
+  niche: string;
+  posts_count: number;
+}
+
+export interface MediaItem {
+  type: "image" | "video" | string;
+  local_file: string | null;
+  remote_url: string | null;
+}
+
 export interface Reel {
   id: number;
-  creator_id: number;
+  creator_id: number | null;
+  creator_removed: boolean;
   creator_username: string;
   creator_display_name: string | null;
   creator_niche: string;
@@ -25,6 +38,8 @@ export interface Reel {
   post_type: "REEL" | "POST" | "CAROUSEL" | string;
   thumbnail_url: string | null;
   local_thumbnail: string | null;
+  video_url: string | null;
+  media_items: MediaItem[];
   caption: string | null;
   posted_at: string | null;
   views: number;
@@ -34,8 +49,6 @@ export interface Reel {
   outlier_score: number;
   status: "VIRAL" | "TRENDING" | "NORMAL" | string;
   is_bookmarked: boolean;
-  has_script: boolean;
-  hook_preview: string | null;
   last_scraped_at: string;
   created_at: string;
 }
@@ -45,34 +58,12 @@ export interface MetricSnapshot {
   views: number;
   likes: number;
   comments: number;
-  engagement_rate: number;
-  outlier_score: number;
+  engagement_rate: floatOrNumber;
+  outlier_score: floatOrNumber;
   recorded_at: string;
 }
 
-export interface TranscriptSegment {
-  start: number;
-  end: number;
-  text: string;
-}
-
-export interface SavedScript {
-  id: number;
-  reel_db_id: number;
-  hook_text: string;
-  full_transcript: string;
-  segments: TranscriptSegment[];
-  language: string | null;
-  model_used: string;
-  duration_seconds: number | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface SavedVaultItem {
-  reel: Reel;
-  script: SavedScript | null;
-}
+type floatOrNumber = number;
 
 export interface DashboardStats {
   total_creators: number;
@@ -80,7 +71,6 @@ export interface DashboardStats {
   viral_outliers: number;
   trending_reels: number;
   bookmarked_reels: number;
-  saved_scripts: number;
   last_sync_at: string | null;
   local_ip: string;
   frontend_network_url: string;
@@ -120,11 +110,7 @@ export interface SessionStatus {
   message: string;
 }
 
-export type ScriptLanguage = "english" | "hindi" | "hinglish";
-
 export interface AppSettings {
-  whisper_model: "base" | "small";
-  script_language: ScriptLanguage;
   posts_per_creator: number;
   local_ip: string;
   frontend_network_url: string;
@@ -153,7 +139,7 @@ export interface AnalyticsSeriesPoint {
 }
 
 export interface CreatorPerformanceRow {
-  creator_id: number;
+  creator_id: number | null;
   username: string;
   display_name: string | null;
   niche: string;

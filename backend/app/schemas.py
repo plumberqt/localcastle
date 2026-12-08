@@ -32,6 +32,12 @@ class CreatorOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class ArchivedCreatorDataOut(BaseModel):
+    username: str
+    niche: str
+    posts_count: int
+
+
 class MetricSnapshotOut(BaseModel):
     id: int
     views: int
@@ -44,28 +50,16 @@ class MetricSnapshotOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class TranscriptSegment(BaseModel):
-    start: float
-    end: float
-    text: str
-
-
-class SavedScriptOut(BaseModel):
-    id: int
-    reel_db_id: int
-    hook_text: str
-    full_transcript: str
-    segments: List[TranscriptSegment] = []
-    language: Optional[str] = None
-    model_used: str
-    duration_seconds: Optional[float] = None
-    created_at: datetime
-    updated_at: datetime
+class MediaItemOut(BaseModel):
+    type: str  # "image" | "video"
+    local_file: Optional[str] = None
+    remote_url: Optional[str] = None
 
 
 class ReelOut(BaseModel):
     id: int
-    creator_id: int
+    creator_id: Optional[int] = None
+    creator_removed: bool = False
     creator_username: str
     creator_display_name: Optional[str] = None
     creator_niche: str
@@ -75,6 +69,8 @@ class ReelOut(BaseModel):
     post_type: str = "REEL"
     thumbnail_url: Optional[str] = None
     local_thumbnail: Optional[str] = None
+    video_url: Optional[str] = None
+    media_items: List[MediaItemOut] = []
     caption: Optional[str] = None
     posted_at: Optional[datetime] = None
     views: int
@@ -84,8 +80,6 @@ class ReelOut(BaseModel):
     outlier_score: float
     status: str
     is_bookmarked: bool
-    has_script: bool
-    hook_preview: Optional[str] = None
     last_scraped_at: datetime
     created_at: datetime
 
@@ -96,7 +90,6 @@ class DashboardStats(BaseModel):
     viral_outliers: int
     trending_reels: int
     bookmarked_reels: int
-    saved_scripts: int
     last_sync_at: Optional[datetime] = None
     local_ip: str
     frontend_network_url: str
@@ -162,8 +155,6 @@ class SessionIdSaveResponse(BaseModel):
 
 
 class AppSettingsOut(BaseModel):
-    whisper_model: str
-    script_language: str = "english"
     posts_per_creator: int = 12
     local_ip: str
     frontend_network_url: str
@@ -172,14 +163,7 @@ class AppSettingsOut(BaseModel):
 
 
 class AppSettingsUpdate(BaseModel):
-    whisper_model: Optional[str] = Field(default=None, pattern="^(base|small)$")
-    script_language: Optional[str] = Field(default=None, pattern="^(english|hindi|hinglish)$")
     posts_per_creator: Optional[int] = Field(default=None, ge=1, le=200)
-
-
-class SavedVaultItemOut(BaseModel):
-    reel: ReelOut
-    script: Optional[SavedScriptOut] = None
 
 
 class AnalyticsSummaryOut(BaseModel):
@@ -203,7 +187,7 @@ class AnalyticsSeriesPointOut(BaseModel):
 
 
 class CreatorPerformanceRowOut(BaseModel):
-    creator_id: int
+    creator_id: Optional[int] = None
     username: str
     display_name: Optional[str] = None
     niche: str

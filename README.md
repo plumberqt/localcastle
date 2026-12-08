@@ -1,10 +1,10 @@
 # LocalCastle 🏰
 
-> **The Best Free, 100% Local & Open-Source Alternative to Sandcastle AI** — Track Instagram creators, detect viral outlier Reels/Posts/Carousels, analyze performance in a Google Search Console-style dashboard, and extract viral hooks & scripts offline with local AI.
+> **The Best Free, 100% Local & Open-Source Alternative to Sandcastle AI** — Track Instagram creators, detect viral outlier Reels/Posts/Carousels, play full videos & carousel slides directly in your browser, analyze performance in a Google Search Console-style dashboard, and keep 100% ownership of your fetched data.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](#license)
 [![100% Free & Local](https://img.shields.io/badge/Cost-%240%20Forever-black)](#why-localcastle-is-better-than-sandcastle-ai)
-[![Offline AI](https://img.shields.io/badge/AI-faster--whisper%20(Offline)-black)](#local-ai-hook--script-extractor)
+[![Playable Media](https://img.shields.io/badge/Media-Inline%20Video%20%26%20Carousels-black)](#core-features)
 
 ---
 
@@ -15,11 +15,12 @@ Paid creator-research SaaS platforms like **Sandcastle AI** charge monthly subsc
 | Feature | Sandcastle AI (Paid SaaS) | **LocalCastle (100% Free & Local)** |
 |---|---|---|
 | **Pricing** | Monthly subscription / tier limits | **100% Free & Open Source** (no API keys, no subscriptions) |
-| **Data Ownership** | Stored on third-party cloud servers | **100% Local SQLite (`data/sandcastle_local.db`) & local thumbnails** — never expires |
+| **Data Ownership** | Stored on third-party cloud servers | **100% Local SQLite (`data/sandcastle_local.db`), local thumbnails & cached MP4s** — never expires |
+| **Creator & Data Control** | Removing a creator loses access | **Choose when removing a creator:** keep their fetched posts locally OR delete all their data & media files |
 | **Post Limit per Creator** | Fixed platform limits | **Self-choose `1–200` posts per creator** (global default + per-creator override) |
 | **Content Types** | Reels-focused | **Reels (Videos) + Static Posts + Carousels** with dedicated filter tabs |
+| **In-App Media Playback** | External / cropped previews | **Full-size unfaded previews, inline playable Reels (HTTP Range MP4), and swipeable Carousel slides** |
 | **Viral Outlier Detection** | Basic multiplier | **Smart Multiplier (`2.0x+` VIRAL, `1.5x+` TRENDING)** using median views for Reels & median interactions for Static/Carousels + historical velocity snapshots |
-| **Script & Hook Extraction** | Cloud credits / quota | **Unlimited & 100% Offline** via `yt-dlp` + `faster-whisper` (`English`, `Hinglish`, `Hindi`) |
 | **Creators Analytics** | Basic list | **Google Search Console-style Performance Dashboard** (24h/7d/28d/3m/6m/All, multi-line chart, Views/Likes/Comments/Eng% filters, CSV export) |
 | **Mobile Access** | Cloud login | **Built-in LAN / Wi-Fi Binding (`0.0.0.0`)** — open on your phone over local Wi-Fi |
 | **UI Theme** | Fixed | **Crisp Black & White Monochrome** with **1-click Light & Dark Mode** |
@@ -31,29 +32,32 @@ Paid creator-research SaaS platforms like **Sandcastle AI** charge monthly subsc
 ### 1. Multi-Format Creator Radar (`Reels`, `Static Posts`, `Carousels`)
 - Track any Instagram creator by **Profile URL** or **`@username`** with custom **Niche Tags** (`Tech`, `Finance`, `Fitness`, `AI`, `Business`, etc.).
 - Choose exactly how many latest posts to extract (**1 to 200**) globally in Settings or per-creator.
-- Automatically downloads thumbnails locally to `data/thumbnails/` so Instagram CDN links never expire.
-- Separate content tabs on the **Radar Feed**: **All Content | Reels | Static Posts | Carousels**, plus sorting by **Viral Multiplier**, **Most Views**, **Most Likes**, **Most Comments**, **Engagement Rate**, and **Newest**.
+- Automatically downloads thumbnails and **all Carousel slides** locally to `data/thumbnails/` so Instagram CDN links never expire.
+- Dedicated tabs on the **Radar Feed**: **All Content | Reels | Static Posts | Carousels**, plus sorting by **Viral Multiplier**, **Most Views**, **Most Likes**, **Most Comments**, **Engagement Rate**, and **Newest**.
 
-### 2. Google Search Console-Style Creators Performance Dashboard
+### 2. Full-Size Unfaded Media & Playable Videos Inside Dashboard
+- **Zero crop / zero bottom fade:** Media renders in full natural proportions with clean header bars.
+- **Playable Reels:** Play any Reel inline right inside its card or in the **Full Media Viewer** modal (powered by on-demand local MP4 caching in `data/media/` and HTTP `206` Range streaming).
+- **Swipeable Carousels & Full Static Posts:** Flip through every Carousel slide (`1 / N`) directly on the card or in the full lightbox viewer with keyboard navigation (`←` / `→`).
+
+### 3. Complete Data Control (Keep or Delete Fetched Data)
+- When removing a creator, choose between:
+  1. **Remove Creator Only (Keep Fetched Data):** Stops scraping that creator while preserving all their fetched posts, thumbnails, and Saved Vault items.
+  2. **Remove Creator & Delete All Fetched Data:** Permanently wipes the creator and all their fetched posts/media.
+- Manage preserved datasets anytime under **Creators → Preserved Data from Removed Creators**, or delete individual posts directly from any card.
+
+### 4. Google Search Console-Style Creators Performance Dashboard
 - Built directly around GSC's Performance workflow, adapted for Instagram creators:
   - **Timeframes:** `24 hours`, `7 days`, `28 days`, `3 months`, `6 months`, `All time`.
   - **4 Toggleable KPI Cards + Multi-Line Interactive Chart:** **Total Views**, **Total Likes**, **Total Comments**, and **Avg Engagement %** plotted across `Daily`, `Weekly`, or `Monthly` buckets.
   - **Granular Filters (`+ Add filter`):** Filter by `@username`, Content Type (`Reels` / `Static Posts` / `Carousels`), Niche, **Min Views**, **Min Likes**, **Min Comments**, and Viral status.
   - **Breakdown Tabs:** `CREATORS` (click any username to filter the chart), `TOP POSTS`, `CONTENT TYPES`, `NICHES`, and `DAYS`, plus **1-click CSV Export**.
 
-### 3. Local AI Hook & Script Extractor (100% Free & Offline)
-- Click **Extract Hook & Script** on any Reel or video Carousel:
-  1. Temporarily downloads audio using `yt-dlp`.
-  2. Transcribes locally on CPU using `faster-whisper` (`base` or `small` model) — no OpenAI API key needed.
-  3. Automatically highlights the opening 3 seconds / first sentence as the **Viral Hook**.
-  4. Supports **3 clean output modes**: **English** (auto-translates Hindi/Hinglish & English cleanly), **Hinglish (Roman)**, and **Hindi (Devanagari)**.
-  5. Saves transcripts permanently in SQLite (`saved_scripts`) and deletes temporary audio files immediately.
+### 5. Saved Vault & Historical Velocity
+- **Bookmark / Save Permanently** any Reel, Static Post, or Carousel into your **Saved Vault** tab with full playback & slide viewing.
+- Every scrape records a timestamped `MetricSnapshot` so you can inspect a post's **Viral Velocity** growth over time.
 
-### 4. Saved Vault & Historical Velocity
-- **Bookmark / Save Permanently** any Reel/Post and archive extracted scripts forever in the **Saved Vault** tab.
-- Every scrape records a timestamped `MetricSnapshot` so you can inspect a Reel's **Viral Velocity** growth over time.
-
-### 5. Safe Session Connection & Smart Auto-Scheduler
+### 6. Safe Session Connection & Smart Auto-Scheduler
 - Connect a burner Instagram account in **Settings** via:
   1. **Quick `sessionid` Cookie Paste** (fastest — verifies & saves locally in `data/ig_session.json`, 1-click **Disconnect** anytime),
   2. **Direct ID & Password Login** (never saves your password to disk), or
@@ -65,9 +69,9 @@ Paid creator-research SaaS platforms like **Sandcastle AI** charge monthly subsc
 
 ## Tech Stack
 
-- **Backend:** Python 3.10+, FastAPI, Uvicorn, SQLAlchemy (SQLite WAL), APScheduler, Playwright, yt-dlp, faster-whisper, PyAV
+- **Backend:** Python 3.10+, FastAPI, Uvicorn, SQLAlchemy (SQLite WAL), APScheduler, Playwright, yt-dlp, httpx
 - **Frontend:** Next.js 15 (App Router), React 19, Tailwind CSS v4, Lucide Icons
-- **Local Persistence:** Everything stored locally in `data/` (`sandcastle_local.db`, `thumbnails/`, `ig_session.json`, `app_settings.json`)
+- **Local Persistence:** Everything stored locally in `data/` (`sandcastle_local.db`, `thumbnails/`, `media/`, `ig_session.json`, `app_settings.json`)
 
 ---
 
@@ -136,22 +140,22 @@ npm run start
    - Go to **Settings → Instagram Session Connection**.
    - Log into a secondary/burner Instagram account in Chrome, press `F12` → **Application** → **Cookies** → `https://www.instagram.com`, copy the `sessionid` value, paste it into LocalCastle, and click **Verify & Save Session ID**.
    - *(You can remove/disconnect your cookie anytime with one click, or use the ID/Password or Browser Window options).*
-3. **Choose Your Extraction Settings:**
-   - In **Settings**, set **Posts to Extract per Creator** (e.g. `12`, `24`, `50`), your **Whisper Model** (`base` or `small`), and your preferred **Script Output Language** (`English`, `Hinglish`, or `Hindi`).
+3. **Choose Your Extraction Settings & Theme:**
+   - In **Settings**, set **Posts to Extract per Creator** (e.g. `12`, `24`, `50`).
    - Toggle **Light / Dark** monochrome mode anytime from the top bar.
 4. **Add Creators & Sync:**
    - Click **Add Creator**, enter an Instagram profile URL or `@username`, assign a **Niche Tag**, and optionally set a custom post count.
    - Click **Sync All Now** (or let the 24h auto-scheduler run automatically).
-5. **Find Viral Outliers & Extract Scripts:**
+5. **Explore, Play & Analyze:**
    - Filter the **Radar Feed** by **Reels / Static Posts / Carousels**, **Niche**, **Viral Only (2x+)**, or **Sort by Views/Likes/Comments/Multiplier**.
-   - Click **Extract Hook & Script** on any Reel to transcribe offline, copy the opening **Viral Hook**, and archive it in your **Saved Vault**.
+   - Play Reels directly on cards or open the **Full Media Viewer** to watch videos, inspect full-size static posts, and swipe through Carousel slides.
    - Open the **Creators Dashboard** tab to compare creators, content formats, daily/weekly/monthly trends, and export CSV reports.
 
 ---
 
 ## Portability Across Laptops
 LocalCastle has zero cloud dependencies or hardcoded machine paths. To move your setup and all saved data to another computer:
-1. Copy the `localcastle` folder (include `data/` to keep your SQLite database, thumbnails, and scripts; skip `backend/.venv`, `frontend/node_modules`, and `frontend/.next`).
+1. Copy the `localcastle` folder (include `data/` to keep your SQLite database, thumbnails, and cached videos; skip `backend/.venv`, `frontend/node_modules`, and `frontend/.next`).
 2. Run `setup.bat` (Windows) or `./setup.sh` (Mac/Linux) once, then launch with `start_app.bat` or `./start_app.sh`.
 
 ---

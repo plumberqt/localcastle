@@ -32,19 +32,23 @@ class Creator(Base):
     last_synced_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
 
-    reels = relationship("Reel", back_populates="creator", cascade="all, delete-orphan")
+    reels = relationship("Reel", back_populates="creator", passive_deletes=True)
 
 
 class Reel(Base):
     __tablename__ = "reels"
 
     id = Column(Integer, primary_key=True, index=True)
-    creator_id = Column(Integer, ForeignKey("creators.id", ondelete="CASCADE"), nullable=False, index=True)
+    creator_id = Column(Integer, ForeignKey("creators.id", ondelete="SET NULL"), nullable=True, index=True)
+    archived_username = Column(String(100), nullable=True, index=True)
+    archived_niche = Column(String(100), nullable=True, index=True)
     reel_id = Column(String(100), unique=True, index=True, nullable=False)
     reel_url = Column(String(500), nullable=False)
     post_type = Column(String(20), default="REEL", index=True, nullable=False)  # REEL, POST, CAROUSEL
     thumbnail_url = Column(Text, nullable=True)
     local_thumbnail = Column(String(300), nullable=True)
+    video_url = Column(Text, nullable=True)
+    media_items_json = Column(Text, nullable=True)  # JSON list of {type, local_file, remote_url}
     caption = Column(Text, nullable=True)
     posted_at = Column(DateTime(timezone=True), nullable=True)
     views = Column(Integer, default=0, nullable=False)

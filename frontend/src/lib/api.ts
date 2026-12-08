@@ -1,13 +1,11 @@
 import {
   AppSettings,
+  ArchivedCreatorData,
   Creator,
   CreatorsAnalytics,
   DashboardStats,
   MetricSnapshot,
   Reel,
-  SavedScript,
-  SavedVaultItem,
-  ScriptLanguage,
   SessionStatus,
   SyncStatus,
 } from "./types";
@@ -28,6 +26,14 @@ export function getThumbnailUrl(localFilename: string | null, fallbackUrl?: stri
     return `${getApiBaseUrl()}/thumbnails/${encodeURIComponent(localFilename)}`;
   }
   return fallbackUrl || null;
+}
+
+export function getVideoStreamUrl(reelDbId: number, slideIndex?: number): string {
+  const base = `${getApiBaseUrl()}/api/reels/${reelDbId}/video`;
+  if (slideIndex !== undefined && slideIndex !== null) {
+    return `${base}?slide=${slideIndex}`;
+  }
+  return base;
 }
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
@@ -60,6 +66,12 @@ export const api = {
   getStats: () => apiFetch<DashboardStats>("/api/stats"),
 
   listCreators: () => apiFetch<Creator[]>("/api/creators"),
+  listArchivedCreators: () => apiFetch<ArchivedCreatorData[]>("/api/creators/archived"),
+  deleteArchivedCreatorData: (username: string) =>
+    apiFetch<{ deleted: boolean; username: string; posts_deleted: number }>(
+      `/api/creators/archived/${encodeURIComponent(username)}`,
+      { method: "DELETE" }
+    ),
   addCreator: (payload: {
     identifier: string;
     niche: string;
@@ -68,8 +80,11 @@ export const api = {
   }) => apiFetch<Creator>("/api/creators", { method: "POST", body: JSON.stringify(payload) }),
   updateCreator: (id: number, payload: { niche?: string; posts_limit?: number | null }) =>
     apiFetch<Creator>(`/api/creators/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
-  deleteCreator: (id: number) =>
-    apiFetch<{ deleted: boolean }>(`/api/creators/${id}`, { method: "DELETE" }),
+  deleteCreator: (id: number, deleteData = false) =>
+    apiFetch<{ deleted: boolean; data_deleted: boolean }>(
+      `/api/creators/${id}?delete_data=${deleteData ? "true" : "false"}`,
+      { method: "DELETE" }
+    ),
   syncCreatorNow: (id: number) =>
     apiFetch<{ started: boolean; username: string }>(`/api/creators/${id}/sync`, {
       method: "POST",
@@ -93,6 +108,21 @@ export const api = {
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     return apiFetch<Reel[]>(`/api/reels${suffix}`);
   },
+  getVault: (params: { niche?: string; post_type?: string; search?: string }) => {
+    const qs = new URLSearchParams();
+    if (params.niche && params.niche !== "all") qs.set("niche", params.niche);
+    if (params.post_type && params.post_type !== "all") qs.set("post_type", params.post_type);
+    if (params.search?.trim()) qs.set("search", params.search.trim());
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return apiFetch<Reel[]>(`/api/vault${suffix}`);
+  },
+  toggleBookmark: (reelDbId: number) =>
+    apiFetch<Reel>(`/api/reels/${reelDbId}/bookmark`, { method: "POST" }),
+  deleteReel: (reelDbId: number) =>
+    apiFetch<{ deleted: boolean }>(`/api/reels/${reelDbId}`, { method: "DELETE" }),
+  getSnapshots: (reelDbId: number) =>
+    apiFetch<MetricSnapshot[]>(`/api/reels/${reelDbId}/snapshots`),
+
   getCreatorsAnalytics: (params: {
     days: number;
     post_type?: string;
@@ -122,38 +152,14 @@ export const api = {
     if (params.granularity) qs.set("granularity", params.granularity);
     return apiFetch<CreatorsAnalytics>(`/api/creators-analytics?${qs.toString()}`);
   },
-  toggleBookmark: (reelDbId: number) =>
-    apiFetch<Reel>(`/api/reels/${reelDbId}/bookmark`, { method: "POST" }),
-  getSnapshots: (reelDbId: number) =>
-    apiFetch<MetricSnapshot[]>(`/api/reels/${reelDbId}/snapshots`),
-
-  extractScript: (reelDbId: number, force = false, language?: ScriptLanguage) => {
-    const qs = new URLSearchParams({ force: force ? "true" : "false" });
-    if (language) qs.set("language", language);
-    return apiFetch<SavedScript>(`/api/scripts/extract/${reelDbId}?${qs.toString()}`, {
-      method: "POST",
-    });
-  },
-  getScript: (reelDbId: number) => apiFetch<SavedScript>(`/api/scripts/${reelDbId}`),
-  getVault: (params: { niche?: string; search?: string; only_with_scripts?: boolean }) => {
-    const qs = new URLSearchParams();
-    if (params.niche && params.niche !== "all") qs.set("niche", params.niche);
-    if (params.search?.trim()) qs.set("search", params.search.trim());
-    if (params.only_with_scripts) qs.set("only_with_scripts", "true");
-    const suffix = qs.toString() ? `?${qs.toString()}` : "";
-    return apiFetch<SavedVaultItem[]>(`/api/vault${suffix}`);
-  },
 
   triggerSyncAll: () =>
     apiFetch<{ started: boolean; message: string }>("/api/sync/all", { method: "POST" }),
   getSyncStatus: () => apiFetch<SyncStatus>("/api/sync/status"),
 
   getSettings: () => apiFetch<AppSettings>("/api/settings"),
-  updateSettings: (payload: {
-    whisper_model?: "base" | "small";
-    script_language?: ScriptLanguage;
-    posts_per_creator?: number;
-  }) => apiFetch<AppSettings>("/api/settings", { method: "PATCH", body: JSON.stringify(payload) }),
+  updateSettings: (payload: { posts_per_creator?: number }) =>
+    apiFetch<AppSettings>("/api/settings", { method: "PATCH", body: JSON.stringify(payload) }),
   getSessionStatus: () => apiFetch<SessionStatus>("/api/settings/session/status"),
   launchBurnerLogin: () =>
     apiFetch<{ started: boolean; message: string }>("/api/settings/session/login", {
