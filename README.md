@@ -91,14 +91,16 @@ Paid creator-research SaaS platforms like **Sandcastle AI** charge monthly subsc
    ```
 2. Double-click **`setup.bat`** (or run it in terminal). It automatically creates `backend/.venv`, installs Python packages, installs Playwright Chromium, installs Node modules, and builds the Next.js frontend.
 3. Double-click **`start_app.bat`** to launch both servers (`0.0.0.0:8000` and `0.0.0.0:3000`).
+4. Double-click **`stop_app.bat`** anytime to shut down both servers cleanly without losing your local data.
 
 #### macOS / Linux
 ```bash
 git clone https://github.com/plumberqt/localcastle.git
 cd localcastle
-chmod +x setup.sh start_app.sh
+chmod +x setup.sh start_app.sh stop_app.sh
 ./setup.sh
 ./start_app.sh
+# To stop servers anytime: ./stop_app.sh
 ```
 
 ### Option B: Manual Setup
